@@ -1,0 +1,818 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Голосовой Календарь</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600&family=Unbounded:wght@400;700&display=swap" rel="stylesheet">
+  <script src="https://accounts.google.com/gsi/client" async></script>
+  <style>
+    :root {
+      --bg: #0a0a0f;
+      --surface: #111118;
+      --border: #1e1e2e;
+      --border-bright: #2e2e4e;
+      --text: #e8e8f0;
+      --muted: #4a4a6a;
+      --accent: #7c6aff;
+      --accent2: #ff6a9b;
+      --green: #4aff9b;
+      --red: #ff4a4a;
+      --mono: 'IBM Plex Mono', monospace;
+      --display: 'Unbounded', sans-serif;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: var(--mono);
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow-x: hidden;
+    }
+
+    body::before {
+      content: '';
+      position: fixed;
+      inset: 0;
+      background:
+        radial-gradient(ellipse 60% 40% at 20% 20%, rgba(124,106,255,0.08) 0%, transparent 60%),
+        radial-gradient(ellipse 40% 60% at 80% 80%, rgba(255,106,155,0.06) 0%, transparent 60%);
+      pointer-events: none;
+    }
+
+    .shell {
+      width: 100%;
+      max-width: 520px;
+      padding: 16px;
+      position: relative;
+      z-index: 1;
+    }
+
+    /* ── Header ── */
+    .header {
+      margin-bottom: 32px;
+      padding-bottom: 20px;
+      border-bottom: 1px solid var(--border);
+    }
+    .logo {
+      font-family: var(--display);
+      font-size: 15px;
+      font-weight: 700;
+      letter-spacing: 0.05em;
+      color: var(--accent);
+      margin-bottom: 4px;
+    }
+    .tagline {
+      font-size: 11px;
+      color: var(--muted);
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+    }
+
+    /* ── Card ── */
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      padding: 32px;
+      position: relative;
+    }
+    .card::before {
+      content: '';
+      position: absolute;
+      top: 0; left: 0; right: 0;
+      height: 1px;
+      background: linear-gradient(90deg, var(--accent), var(--accent2), transparent);
+      opacity: 0.5;
+    }
+
+    /* ── Screen system ── */
+    .screen { display: none; }
+    .screen.active { display: block; }
+
+    /* ── Label ── */
+    .field-label {
+      font-size: 10px;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--muted);
+      margin-bottom: 8px;
+    }
+
+    /* ── Input ── */
+    input[type=text], input[type=password] {
+      width: 100%;
+      padding: 12px 14px;
+      background: var(--bg);
+      border: 1px solid var(--border-bright);
+      border-radius: 3px;
+      color: var(--text);
+      font-family: var(--mono);
+      font-size: 13px;
+      outline: none;
+      transition: border-color 0.15s;
+      margin-bottom: 16px;
+    }
+    input:focus { border-color: var(--accent); }
+    input::placeholder { color: var(--muted); }
+
+    /* ── Buttons ── */
+    .btn {
+      display: block;
+      width: 100%;
+      padding: 13px 20px;
+      border: none;
+      border-radius: 3px;
+      font-family: var(--mono);
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s;
+      text-align: center;
+      letter-spacing: 0.04em;
+    }
+    .btn-primary {
+      background: var(--accent);
+      color: white;
+    }
+    .btn-primary:hover { background: #8f7aff; }
+    .btn-primary:disabled { opacity: 0.4; cursor: not-allowed; }
+
+    .btn-ghost {
+      background: transparent;
+      color: var(--muted);
+      border: 1px solid var(--border-bright);
+    }
+    .btn-ghost:hover { border-color: var(--accent); color: var(--text); }
+
+    .btn-google {
+      background: #fff;
+      color: #333;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      font-family: var(--mono);
+    }
+    .btn-google:hover { background: #f0f0f0; }
+
+    .btn + .btn { margin-top: 10px; }
+
+    /* ── Record button ── */
+    .record-wrap {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 32px 0 24px;
+    }
+    .record-btn {
+      width: 88px;
+      height: 88px;
+      border-radius: 50%;
+      border: 2px solid var(--border-bright);
+      background: var(--bg);
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 32px;
+      transition: all 0.2s;
+      position: relative;
+    }
+    .record-btn::after {
+      content: '';
+      position: absolute;
+      inset: -8px;
+      border-radius: 50%;
+      border: 1px solid var(--accent);
+      opacity: 0;
+      transition: opacity 0.2s;
+    }
+    .record-btn:hover::after { opacity: 0.3; }
+    .record-btn.idle:hover { border-color: var(--accent); }
+    .record-btn.recording {
+      border-color: var(--red);
+      background: rgba(255,74,74,0.08);
+      animation: ring 1.6s ease-in-out infinite;
+    }
+    @keyframes ring {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(255,74,74,0.3); }
+      50% { box-shadow: 0 0 0 16px rgba(255,74,74,0); }
+    }
+    .record-hint {
+      margin-top: 16px;
+      font-size: 11px;
+      color: var(--muted);
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+    }
+
+    /* ── Transcript ── */
+    .transcript-box {
+      background: var(--bg);
+      border: 1px solid var(--border-bright);
+      border-radius: 3px;
+      padding: 16px;
+      min-height: 72px;
+      font-size: 14px;
+      line-height: 1.7;
+      color: var(--text);
+      margin-bottom: 20px;
+    }
+    .interim { color: var(--muted); }
+
+    /* ── Event preview ── */
+    .event-preview {
+      border: 1px solid rgba(74,255,155,0.25);
+      border-radius: 3px;
+      padding: 16px;
+      margin-bottom: 20px;
+      background: rgba(74,255,155,0.04);
+    }
+    .ev-label {
+      font-size: 10px;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--green);
+      margin-bottom: 8px;
+    }
+    .ev-title {
+      font-size: 15px;
+      font-weight: 600;
+      color: var(--text);
+      margin-bottom: 4px;
+    }
+    .ev-date {
+      font-size: 12px;
+      color: var(--green);
+    }
+
+    /* ── Status ── */
+    .status {
+      font-size: 12px;
+      color: var(--muted);
+      text-align: center;
+      margin-top: 14px;
+      min-height: 18px;
+    }
+    .status.ok { color: var(--green); }
+    .status.err { color: var(--red); }
+
+    /* ── User bar ── */
+    .user-bar {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 12px;
+      background: var(--bg);
+      border: 1px solid var(--border-bright);
+      border-radius: 3px;
+      margin-bottom: 24px;
+    }
+    .user-bar .info { flex: 1; min-width: 0; }
+    .user-bar .name { font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .user-bar .email { font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .signout-btn {
+      background: none;
+      border: 1px solid var(--border-bright);
+      color: var(--muted);
+      font-family: var(--mono);
+      font-size: 10px;
+      padding: 5px 10px;
+      border-radius: 2px;
+      cursor: pointer;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      flex-shrink: 0;
+    }
+    .signout-btn:hover { border-color: var(--red); color: var(--red); }
+
+    /* ── Help text ── */
+    .help {
+      font-size: 11px;
+      color: var(--muted);
+      line-height: 1.7;
+      margin-top: 20px;
+      border-top: 1px solid var(--border);
+      padding-top: 16px;
+    }
+    .help a { color: var(--accent); text-decoration: none; }
+    .help a:hover { text-decoration: underline; }
+    .help code {
+      background: var(--bg);
+      padding: 1px 5px;
+      border-radius: 2px;
+      font-size: 10px;
+    }
+
+    /* ── Divider ── */
+    .divider { border: none; border-top: 1px solid var(--border); margin: 20px 0; }
+
+    /* ── Setup step indicator ── */
+    .step-mark {
+      display: inline-block;
+      font-size: 10px;
+      padding: 2px 8px;
+      background: rgba(124,106,255,0.15);
+      color: var(--accent);
+      border-radius: 2px;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      margin-bottom: 16px;
+    }
+  </style>
+</head>
+<body>
+<div class="shell">
+  <div class="header">
+    <div class="logo">ГОЛОС → КАЛЕНДАРЬ</div>
+    <div class="tagline">Voice to Google Calendar · Personal Tool</div>
+  </div>
+
+  <div class="card">
+
+    <!-- ═══ SCREEN: SETUP ═══ -->
+    <div id="screen-setup" class="screen active">
+      <div class="step-mark">Шаг 1 / Настройка</div>
+
+      <div class="field-label">Google OAuth Client ID</div>
+      <input type="text" id="input-client-id" placeholder="xxxxxxxx.apps.googleusercontent.com">
+
+      <button class="btn btn-primary" onclick="saveSetup()">Продолжить →</button>
+
+      <div class="help">
+        Где взять Client ID:<br>
+        1. <a href="https://console.cloud.google.com/apis/library/calendar-json.googleapis.com" target="_blank">Включи Google Calendar API</a><br>
+        2. <a href="https://console.cloud.google.com/apis/credentials" target="_blank">Создай OAuth 2.0 Client ID</a> (тип: Web)<br>
+        3. В «Authorized JavaScript origins» добавь URL своего GitHub Pages:<br>
+        <code>https://ВАШ-НИК.github.io</code><br>
+        4. Скопируй Client ID сюда.
+      </div>
+    </div>
+
+    <!-- ═══ SCREEN: AUTH ═══ -->
+    <div id="screen-auth" class="screen">
+      <div class="step-mark">Шаг 2 / Авторизация</div>
+      <p style="font-size:13px;color:var(--muted);margin-bottom:24px;line-height:1.7;">
+        Войди через Google — это даст сайту доступ<br>только к добавлению событий в твой календарь.
+      </p>
+      <button class="btn btn-google" onclick="signIn()">
+        <svg width="18" height="18" viewBox="0 0 18 18">
+          <path fill="#4285F4" d="M17.64 9.2c0-.637-.057-1.251-.164-1.84H9v3.481h4.844c-.209 1.125-.843 2.078-1.796 2.717v2.258h2.908c1.702-1.567 2.684-3.874 2.684-6.615z"/>
+          <path fill="#34A853" d="M9 18c2.43 0 4.467-.806 5.956-2.18l-2.908-2.259c-.806.54-1.837.86-3.048.86-2.344 0-4.328-1.584-5.036-3.711H.957v2.332A8.997 8.997 0 0 0 9 18z"/>
+          <path fill="#FBBC05" d="M3.964 10.71A5.41 5.41 0 0 1 3.682 9c0-.593.102-1.17.282-1.71V4.958H.957A8.996 8.996 0 0 0 0 9c0 1.452.348 2.827.957 4.042l3.007-2.332z"/>
+          <path fill="#EA4335" d="M9 3.58c1.321 0 2.508.454 3.44 1.345l2.582-2.58C13.463.891 11.426 0 9 0A8.997 8.997 0 0 0 .957 4.958L3.964 6.29C4.672 4.163 6.656 3.58 9 3.58z"/>
+        </svg>
+        Войти через Google
+      </button>
+      <p style="font-size:11px;color:var(--muted);margin-top:12px;text-align:center;">
+        Откроется всплывающее окно Google
+      </p>
+    </div>
+
+    <!-- ═══ SCREEN: MAIN ═══ -->
+    <div id="screen-main" class="screen">
+
+      <div class="user-bar">
+        <div class="info">
+          <div class="name" id="user-name">—</div>
+          <div class="email" id="user-email">—</div>
+        </div>
+        <button class="signout-btn" onclick="signOut()">выйти</button>
+      </div>
+
+      <!-- Record button -->
+      <div class="record-wrap">
+        <button class="record-btn idle" id="record-btn" onclick="toggleRecording()">🎤</button>
+        <div class="record-hint" id="record-hint">нажми для записи</div>
+      </div>
+
+      <!-- Live transcript -->
+      <div id="transcript-box" class="transcript-box" style="display:none"></div>
+
+      <!-- Parsed event preview -->
+      <div id="event-preview" class="event-preview" style="display:none">
+        <div class="ev-label">Распознано</div>
+        <div class="ev-title" id="ev-title"></div>
+        <div class="ev-date" id="ev-date"></div>
+      </div>
+
+      <!-- Action buttons -->
+      <div id="action-btns" style="display:none">
+        <button class="btn btn-primary" id="create-btn" onclick="createEvent()">📅 Добавить в Google Calendar</button>
+        <button class="btn btn-ghost" onclick="resetMain()">↺ Записать заново</button>
+      </div>
+
+      <div class="status" id="status-msg"></div>
+
+      <hr class="divider">
+      <div class="help">
+        Примеры фраз:<br>
+        «Встреча с врачом <b>на 15 июня</b>»<br>
+        «Позвонить маме <b>завтра</b>»<br>
+        «Сдать отчёт <b>в пятницу</b>»<br>
+        «Заплатить за аренду <b>1 июля</b>»
+      </div>
+    </div>
+
+  </div><!-- /card -->
+</div><!-- /shell -->
+
+<script>
+// ═══════════════════════════════════════════════════════════
+// STATE
+// ═══════════════════════════════════════════════════════════
+let clientId    = localStorage.getItem('gcal_client_id') || '';
+let accessToken = null;
+let tokenClient = null;
+let recognition = null;
+let isRecording = false;
+let parsedEvent = null; // { title, date, isoDate }
+
+// ═══════════════════════════════════════════════════════════
+// INIT
+// ═══════════════════════════════════════════════════════════
+window.onload = () => {
+  if (clientId) {
+    document.getElementById('input-client-id').value = clientId;
+    showScreen('auth');
+    waitForGIS(initGoogleAuth);
+  }
+};
+
+function showScreen(name) {
+  document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+  document.getElementById('screen-' + name).classList.add('active');
+}
+
+// ═══════════════════════════════════════════════════════════
+// SETUP
+// ═══════════════════════════════════════════════════════════
+function saveSetup() {
+  const val = document.getElementById('input-client-id').value.trim();
+  if (!val || !val.includes('.apps.googleusercontent.com')) {
+    alert('Введи корректный Google Client ID\n(должен заканчиваться на .apps.googleusercontent.com)');
+    return;
+  }
+  clientId = val;
+  localStorage.setItem('gcal_client_id', val);
+  showScreen('auth');
+  waitForGIS(initGoogleAuth);
+}
+
+// ═══════════════════════════════════════════════════════════
+// GOOGLE AUTH
+// ═══════════════════════════════════════════════════════════
+function waitForGIS(cb) {
+  if (typeof google !== 'undefined' && google.accounts) { cb(); return; }
+  setTimeout(() => waitForGIS(cb), 200);
+}
+
+function initGoogleAuth() {
+  tokenClient = google.accounts.oauth2.initTokenClient({
+    client_id: clientId,
+    scope: [
+      'https://www.googleapis.com/auth/calendar.events',
+      'https://www.googleapis.com/auth/userinfo.profile',
+      'https://www.googleapis.com/auth/userinfo.email',
+    ].join(' '),
+    callback: onTokenReceived,
+  });
+}
+
+function signIn() {
+  if (!tokenClient) { waitForGIS(() => { initGoogleAuth(); signIn(); }); return; }
+  tokenClient.requestAccessToken({ prompt: 'consent' });
+}
+
+async function onTokenReceived(resp) {
+  if (resp.error) { alert('Ошибка авторизации: ' + resp.error); return; }
+  accessToken = resp.access_token;
+  try {
+    const r = await fetch('https://www.googleapis.com/oauth2/v2/userinfo', {
+      headers: { Authorization: 'Bearer ' + accessToken }
+    });
+    const info = await r.json();
+    document.getElementById('user-name').textContent  = info.name  || '—';
+    document.getElementById('user-email').textContent = info.email || '—';
+  } catch (_) {}
+  showScreen('main');
+}
+
+function signOut() {
+  if (accessToken) google.accounts.oauth2.revoke(accessToken, () => {});
+  accessToken = null;
+  resetMain();
+  showScreen('auth');
+}
+
+// ═══════════════════════════════════════════════════════════
+// SPEECH RECOGNITION
+// ═══════════════════════════════════════════════════════════
+function initRecognition() {
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SR) {
+    alert('Голосовой ввод не поддерживается.\nИспользуй Google Chrome.');
+    return null;
+  }
+  const r = new SR();
+  r.lang = 'ru-RU';
+  r.continuous = true;
+  r.interimResults = true;
+  r._finals = [];
+
+  r.onresult = (e) => {
+    const box = document.getElementById('transcript-box');
+    box.style.display = 'block';
+
+    let finalAccum = '';
+    let interimAccum = '';
+    for (let i = 0; i < e.results.length; i++) {
+      if (e.results[i].isFinal) {
+        finalAccum += e.results[i][0].transcript + ' ';
+      } else {
+        interimAccum += e.results[i][0].transcript;
+      }
+    }
+    r._finals = [finalAccum.trim()];
+    box.innerHTML = finalAccum
+      + (interimAccum ? `<span class="interim">${interimAccum}</span>` : '');
+  };
+
+  r.onend = () => {
+    if (isRecording) {
+      try { r.start(); } catch(_) {} // restart until stopped intentionally
+    } else {
+      const text = (r._finals || []).join(' ').trim()
+        || document.getElementById('transcript-box').textContent.trim();
+      processTranscript(text);
+    }
+  };
+
+  r.onerror = (e) => {
+    if (e.error === 'no-speech') return; // ignore silences
+    setStatus('Ошибка микрофона: ' + e.error, 'err');
+    stopRecording();
+  };
+
+  return r;
+}
+
+function toggleRecording() {
+  if (isRecording) stopRecording();
+  else startRecording();
+}
+
+function startRecording() {
+  recognition = initRecognition();
+  if (!recognition) return;
+  recognition.start();
+  isRecording = true;
+
+  const btn = document.getElementById('record-btn');
+  btn.classList.remove('idle');
+  btn.classList.add('recording');
+  btn.textContent = '⏹';
+  document.getElementById('record-hint').textContent = 'говори... нажми снова — стоп';
+
+  document.getElementById('transcript-box').style.display = 'block';
+  document.getElementById('transcript-box').textContent = '';
+  document.getElementById('event-preview').style.display = 'none';
+  document.getElementById('action-btns').style.display = 'none';
+  setStatus('');
+}
+
+function stopRecording() {
+  isRecording = false;
+  if (recognition) recognition.stop();
+
+  const btn = document.getElementById('record-btn');
+  btn.classList.remove('recording');
+  btn.classList.add('idle');
+  btn.textContent = '🎤';
+  document.getElementById('record-hint').textContent = 'нажми для записи';
+}
+
+// ═══════════════════════════════════════════════════════════
+// DATE PARSER (Russian)
+// ═══════════════════════════════════════════════════════════
+const MONTHS = {
+  'январ': 0, 'феврал': 1, 'март': 2, 'апрел': 3,
+  'ма':    4, 'июн': 5, 'июл': 6, 'август': 7,
+  'сентябр': 8, 'октябр': 9, 'ноябр': 10, 'декабр': 11,
+};
+const MONTHS_FULL = {
+  'января': 0, 'январе': 0, 'январь': 0,
+  'февраля': 1, 'феврале': 1, 'февраль': 1,
+  'марта': 2, 'марте': 2, 'март': 2,
+  'апреля': 3, 'апреле': 3, 'апрель': 3,
+  'мая': 4, 'мае': 4, 'май': 4,
+  'июня': 5, 'июне': 5, 'июнь': 5,
+  'июля': 6, 'июле': 6, 'июль': 6,
+  'августа': 7, 'августе': 7, 'август': 7,
+  'сентября': 8, 'сентябре': 8, 'сентябрь': 8,
+  'октября': 9, 'октябре': 9, 'октябрь': 9,
+  'ноября': 10, 'ноябре': 10, 'ноябрь': 10,
+  'декабря': 11, 'декабре': 11, 'декабрь': 11,
+};
+const DAYS_DOW = {
+  'понедельник': 1, 'вторник': 2, 'среду': 3, 'среда': 3,
+  'четверг': 4, 'пятницу': 5, 'пятница': 5,
+  'субботу': 6, 'суббота': 6, 'воскресенье': 0,
+};
+const MONTH_NAMES_RU = ['января','февраля','марта','апреля','мая','июня',
+                        'июля','августа','сентября','октября','ноября','декабря'];
+const DOW_NAMES_RU = ['воскресенье','понедельник','вторник','среда','четверг','пятница','суббота'];
+
+function parseRussianDate(text) {
+  const lower = text.toLowerCase().replace(/ё/g,'е');
+  const now = new Date();
+  const bump = (days) => { const d = new Date(now); d.setDate(d.getDate() + days); return d; };
+
+  // Relatives
+  if (/послезавтра/.test(lower)) return bump(2);
+  if (/завтра/.test(lower)) return bump(1);
+  if (/сегодня/.test(lower)) return bump(0);
+
+  // "через N дней/недель"
+  let m = lower.match(/через\s+(\d+)\s+(?:дн|сут)/);
+  if (m) return bump(+m[1]);
+  m = lower.match(/через\s+(\d+)\s+недел/);
+  if (m) return bump(+m[1] * 7);
+
+  // "DD месяц [YYYY]"  e.g. "15 июня" "1 июля 2026"
+  m = lower.match(/(\d{1,2})\s+(января|февраля|марта|апреля|мая|июня|июля|августа|сентября|октября|ноября|декабря)(?:\s+(\d{4}))?/);
+  if (m) {
+    const day = +m[1], mon = MONTHS_FULL[m[2]];
+    const year = m[3] ? +m[3] : (mon < now.getMonth() ? now.getFullYear()+1 : now.getFullYear());
+    return new Date(year, mon, day);
+  }
+
+  // "DD.MM" or "DD.MM.YYYY"
+  m = lower.match(/\b(\d{1,2})\.(\d{1,2})(?:\.(\d{4}))?\b/);
+  if (m) {
+    const day = +m[1], mon = +m[2]-1;
+    const year = m[3] ? +m[3] : now.getFullYear();
+    return new Date(year, mon, day);
+  }
+
+  // Day of week
+  for (const [word, idx] of Object.entries(DAYS_DOW)) {
+    if (lower.includes(word)) {
+      const d = new Date(now);
+      const diff = (idx - d.getDay() + 7) % 7 || 7;
+      d.setDate(d.getDate() + diff);
+      return d;
+    }
+  }
+
+  return null;
+}
+
+function formatRu(d) {
+  return `${DOW_NAMES_RU[d.getDay()]}, ${d.getDate()} ${MONTH_NAMES_RU[d.getMonth()]} ${d.getFullYear()}`;
+}
+
+function toISO(d) {
+  const y = d.getFullYear(), mo = String(d.getMonth()+1).padStart(2,'0'), da = String(d.getDate()).padStart(2,'0');
+  return `${y}-${mo}-${da}`;
+}
+
+function cleanTitle(text) {
+  return text
+    // Remove common command prefixes
+    .replace(/^(добав[ьи]|создай|запиши|поставь|напомни|напоминание|задача|задание)[:\s]*/i, '')
+    .replace(/^(у\s+меня|нужно|надо|необходимо|должен|должна)[:\s]*/i, '')
+    // Remove date phrases
+    .replace(/на\s+послезавтра/gi, '')
+    .replace(/на\s+завтра/gi, '')
+    .replace(/на\s+сегодня/gi, '')
+    .replace(/через\s+\d+\s+\S+/gi, '')
+    .replace(/в\s+(понедельник|вторник|среду|четверг|пятницу|субботу|воскресенье)/gi, '')
+    .replace(/\bна\s+\d{1,2}\s+\S+/gi, '')
+    .replace(/\d{1,2}\.\d{1,2}(?:\.\d{4})?/g, '')
+    .replace(/\s{2,}/g, ' ')
+    .trim();
+}
+
+// ═══════════════════════════════════════════════════════════
+// PROCESS TRANSCRIPT
+// ═══════════════════════════════════════════════════════════
+function processTranscript(text) {
+  if (!text) {
+    setStatus('Ничего не распознано — попробуй снова', 'err');
+    return;
+  }
+
+  const date = parseRussianDate(text);
+  if (!date) {
+    setStatus('Не могу определить дату. Скажи, например: «встреча на 15 июня»', 'err');
+    return;
+  }
+
+  let title = cleanTitle(text);
+  if (!title) title = text;
+  title = title.charAt(0).toUpperCase() + title.slice(1);
+
+  parsedEvent = { title, date, isoDate: toISO(date) };
+
+  document.getElementById('ev-title').textContent = title;
+  document.getElementById('ev-date').textContent = '📅 ' + formatRu(date);
+  document.getElementById('event-preview').style.display = 'block';
+  document.getElementById('action-btns').style.display = 'block';
+  setStatus('');
+}
+
+// ═══════════════════════════════════════════════════════════
+// CREATE CALENDAR EVENT
+// ═══════════════════════════════════════════════════════════
+async function createEvent() {
+  if (!parsedEvent || !accessToken) return;
+  const btn = document.getElementById('create-btn');
+  btn.disabled = true;
+  btn.textContent = '⏳ Создаю...';
+  setStatus('Отправляю в Google Calendar...');
+
+  const body = {
+    summary: parsedEvent.title,
+    start: { date: parsedEvent.isoDate },
+    end:   { date: parsedEvent.isoDate },
+  };
+
+  try {
+    const r = await fetch(
+      'https://www.googleapis.com/calendar/v3/calendars/primary/events',
+      {
+        method: 'POST',
+        headers: {
+          'Authorization': 'Bearer ' + accessToken,
+          'Content-Type':  'application/json',
+        },
+        body: JSON.stringify(body),
+      }
+    );
+    if (!r.ok) {
+      const err = await r.json();
+      throw new Error(err.error?.message || ('HTTP ' + r.status));
+    }
+    const ev = await r.json();
+    setStatus('✓ Событие добавлено в календарь!', 'ok');
+    btn.textContent = '✓ Готово';
+    // Show calendar link if available
+    if (ev.htmlLink) {
+      const link = document.createElement('a');
+      link.href = ev.htmlLink;
+      link.target = '_blank';
+      link.style.cssText = 'display:block;text-align:center;margin-top:10px;font-size:12px;color:var(--accent);';
+      link.textContent = '→ Открыть в Google Calendar';
+      document.getElementById('action-btns').appendChild(link);
+    }
+  } catch (e) {
+    setStatus('Ошибка: ' + e.message, 'err');
+    btn.disabled = false;
+    btn.textContent = '📅 Добавить в Google Calendar';
+  }
+}
+
+// ═══════════════════════════════════════════════════════════
+// UTILS
+// ═══════════════════════════════════════════════════════════
+function setStatus(msg, cls = '') {
+  const el = document.getElementById('status-msg');
+  el.textContent = msg;
+  el.className = 'status ' + cls;
+}
+
+function resetMain() {
+  isRecording = false;
+  if (recognition) { try { recognition.stop(); } catch(_) {} recognition = null; }
+  parsedEvent = null;
+
+  const btn = document.getElementById('record-btn');
+  btn.classList.remove('recording');
+  btn.classList.add('idle');
+  btn.textContent = '🎤';
+  document.getElementById('record-hint').textContent = 'нажми для записи';
+  document.getElementById('transcript-box').style.display = 'none';
+  document.getElementById('transcript-box').textContent = '';
+  document.getElementById('event-preview').style.display = 'none';
+  document.getElementById('action-btns').style.display = 'none';
+
+  const ab = document.getElementById('action-btns');
+  // Remove any appended calendar links
+  ab.querySelectorAll('a').forEach(a => a.remove());
+  const cb = document.getElementById('create-btn');
+  cb.disabled = false;
+  cb.textContent = '📅 Добавить в Google Calendar';
+
+  setStatus('');
+}
+</script>
+</body>
+</html>
